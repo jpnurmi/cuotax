@@ -14,7 +14,7 @@ model quota. CuotaX sends desktop notifications when a quota window resets.
 ## Requirements
 
 - Codex CLI or Claude Code
-- GNOME Shell: GNOME Shell 50, `gnome-extensions`, Node.js, and npm
+- GNOME Shell: GNOME Shell 50 or 51, `gnome-extensions`, Node.js, and npm
 - macOS: macOS 13 or newer and Swift 6.0 or newer
 - Windows: .NET 10 SDK
 
