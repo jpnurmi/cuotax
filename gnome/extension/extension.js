@@ -66,8 +66,8 @@ const QuotaIcon = GObject.registerClass(
             this.queue_repaint();
         }
 
-        setUpdateAvailable() {
-            this._updateAvailable = true;
+        setUpdateAvailable(updateAvailable) {
+            this._updateAvailable = updateAvailable;
             this.queue_repaint();
         }
 
@@ -158,14 +158,14 @@ const CuotaXIndicator = GObject.registerClass(
             this._onToggle = onToggle;
             this._selection = selection;
             this._states = states;
-            this._updateAvailable = false;
+            this._availableUpdate = null;
             this.render();
         }
 
-        setUpdateAvailable() {
-            if (this._updateAvailable) return;
-            this._updateAvailable = true;
-            this._icon.setUpdateAvailable();
+        setAvailableUpdate(tag) {
+            if (this._availableUpdate === tag) return;
+            this._availableUpdate = tag;
+            this._icon.setUpdateAvailable(Boolean(tag));
             this.render();
         }
 
@@ -173,7 +173,7 @@ const CuotaXIndicator = GObject.registerClass(
             const states = this._states();
             const stacked = this._selection().size > 1;
             this._icon.visible = !stacked;
-            this._updateBadge.visible = stacked && this._updateAvailable;
+            this._updateBadge.visible = stacked && Boolean(this._availableUpdate);
             const names = [];
             let highest = null;
             let percent = -1;
@@ -223,7 +223,7 @@ const CuotaXIndicator = GObject.registerClass(
                 );
             }
             this._icon.render(quotaStatus(highest));
-            const suffix = this._updateAvailable ? ', update available' : '';
+            const suffix = this._availableUpdate ? `, ${this._availableUpdate} available` : '';
             this.set_accessible_name(`CuotaX ${names.join('; ')}${suffix}`);
             this.updateMenu();
         }
@@ -334,8 +334,8 @@ export default class CuotaXExtension extends Extension {
             () => this._states,
         );
         Main.panel.addToStatusArea(this.uuid, this._indicator);
-        this._updateChecker = new UpdateChecker(() => {
-            this._indicator.setUpdateAvailable();
+        this._updateChecker = new UpdateChecker((tag) => {
+            this._indicator.setAvailableUpdate(tag);
         });
         this._sleepSignal = Gio.DBus.system.signal_subscribe(
             'org.freedesktop.login1',

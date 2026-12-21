@@ -22,6 +22,7 @@ var tests = new List<(string Name, Func<Task> Run)>
     ("reset notification", TestResetNotification),
     ("tray icon states", TestTrayIconStates),
     ("update comparison", TestUpdateComparison),
+    ("update checker", TestUpdateChecker),
     ("app-server quota", TestAppServerQuota),
     ("app-server invalid reset", TestAppServerInvalidReset),
     ("app-server error", TestAppServerError),
@@ -332,11 +333,66 @@ static Task TestStackedTrayTextSize()
 
 static Task TestUpdateComparison()
 {
-    True(UpdateChecker.HasUpdate("{\"ahead_by\":2}"));
-    True(!UpdateChecker.HasUpdate("{\"ahead_by\":0}"));
-    True(!UpdateChecker.HasUpdate("{\"ahead_by\":\"2\"}"));
+    True(UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":2}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"behind\",\"ahead_by\":2}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":0}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":\"2\"}"));
     True(!UpdateChecker.HasUpdate("not json"));
+    Equal(true, UpdateChecker.ParseUpdate("{\"status\":\"ahead\",\"ahead_by\":2}"));
+    Equal(false, UpdateChecker.ParseUpdate("{\"status\":\"behind\",\"ahead_by\":2}"));
+    Equal<bool?>(null, UpdateChecker.ParseUpdate("{\"status\":\"ahead\"}"));
+    Equal<bool?>(null, UpdateChecker.ParseUpdate("not json"));
+    Equal("v0.1.0", UpdateChecker.LatestReleaseTag("{\"tag_name\":\"v0.1.0\"}"));
+    Equal<string?>(null, UpdateChecker.LatestReleaseTag("{\"tag_name\":\"\"}"));
+    Equal<string?>(null, UpdateChecker.LatestReleaseTag("not json"));
     return Task.CompletedTask;
+}
+
+static async Task TestUpdateChecker()
+{
+    var buildCommit = new string('a', 40);
+    var release = """{"tag_name":"v0.1.0"}""";
+    static HttpResponseMessage Json(string body) => new(HttpStatusCode.OK)
+    {
+        Content = new StringContent(body),
+    };
+
+    using (var checker = new UpdateChecker(
+        new HttpClient(new UpdateHandler(request =>
+            request.RequestUri?.AbsoluteUri.EndsWith("/releases/latest") == true
+                ? Json(release)
+                : Json("""{"status":"ahead","ahead_by":2}"""))),
+        buildCommit))
+    {
+        Equal(UpdateCheckResult.Available("v0.1.0"), await checker.CheckAsync());
+    }
+
+    using (var checker = new UpdateChecker(
+        new HttpClient(new UpdateHandler(request =>
+            request.RequestUri?.AbsoluteUri.EndsWith("/releases/latest") == true
+                ? Json(release)
+                : Json("""{"status":"behind","ahead_by":0}"""))),
+        buildCommit))
+    {
+        Equal(UpdateCheckResult.Current, await checker.CheckAsync());
+    }
+
+    using (var checker = new UpdateChecker(
+        new HttpClient(new UpdateHandler(_ => new HttpResponseMessage(HttpStatusCode.NotFound))),
+        buildCommit))
+    {
+        Equal(UpdateCheckResult.Current, await checker.CheckAsync());
+    }
+
+    using (var checker = new UpdateChecker(
+        new HttpClient(new UpdateHandler(request =>
+            request.RequestUri?.AbsoluteUri.EndsWith("/releases/latest") == true
+                ? Json(release)
+                : Json("not json"))),
+        buildCommit))
+    {
+        Equal(UpdateCheckResult.Unknown, await checker.CheckAsync());
+    }
 }
 
 static async Task TestAppServerQuota()
@@ -896,6 +952,12 @@ static async Task TestClaudeConcurrentRenewal()
     {
         Directory.Delete(directory, recursive: true);
     }
+}
+
+internal sealed class UpdateHandler(Func<HttpRequestMessage, HttpResponseMessage> handle) : HttpMessageHandler
+{
+    protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        => Task.FromResult(handle(request));
 }
 
 internal sealed class ClaudeHandler(HttpStatusCode status, Func<HttpRequestMessage, CancellationToken, Task<HttpResponseMessage>>? handle = null) : HttpMessageHandler

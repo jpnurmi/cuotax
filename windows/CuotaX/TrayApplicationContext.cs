@@ -33,7 +33,8 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private BackendException? _startupError;
     private Icon? _icon;
     private bool _started;
-    private bool _updateAvailable;
+    private string? _availableUpdate;
+    private long _updateCheckGeneration;
     private bool _disposed;
 
     internal TrayApplicationContext(bool registerStartup)
@@ -284,17 +285,17 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private async Task CheckForUpdatesAsync()
     {
+        var generation = ++_updateCheckGeneration;
         try
         {
-            if (await _updateChecker.IsUpdateAvailableAsync(_cancellation.Token))
+            var result = await _updateChecker.CheckAsync(_cancellation.Token);
+            if (generation != _updateCheckGeneration || !result.Confirmed
+                || result.Tag == _availableUpdate)
             {
-                if (_updateAvailable)
-                {
-                    return;
-                }
-                _updateAvailable = true;
-                Render();
+                return;
             }
+            _availableUpdate = result.Tag;
+            Render();
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
         {
@@ -317,7 +318,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     ? TrayIconRenderer.Error()
                     : TrayIconRenderer.LoadingState();
         }).ToArray();
-        var icon = TrayIconRenderer.Create(visuals, _updateAvailable);
+        var icon = TrayIconRenderer.Create(visuals, _availableUpdate is not null);
         var previous = _icon;
         _icon = icon;
         _notifyIcon.Icon = icon;
@@ -347,7 +348,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 : $"{provider} loading";
         });
         return Shorten("CuotaX\n" + string.Join('\n', labels)
-            + (_updateAvailable ? "\nUpdate available" : string.Empty));
+            + (_availableUpdate is { } update ? $"\n{update} available" : string.Empty));
     }
 
     private void RenderMenu()

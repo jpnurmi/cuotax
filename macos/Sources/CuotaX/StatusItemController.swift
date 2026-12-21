@@ -16,7 +16,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
   private var models: [Provider: AppModel] = [:]
   private var subscriptions: [Provider: Set<AnyCancellable>] = [:]
   private var observedQuotas: [Provider: Quota] = [:]
-  private var updateAvailable = false
+  private var availableUpdate: String?
   private var isMenuOpen = false
   private var updateTask: Task<Void, Never>?
   private var updateLoop: Task<Void, Never>?
@@ -106,11 +106,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
   private func checkForUpdates() {
     guard updateTask == nil else { return }
     updateTask = Task { [weak self, updateChecker] in
-      let available = await updateChecker.isUpdateAvailable()
+      let result = await updateChecker.check()
       guard !Task.isCancelled else { return }
-      if available {
-        self?.updateAvailable = true
-        self?.render()
+      switch result {
+      case .update(let tag):
+        if self?.availableUpdate != tag {
+          self?.availableUpdate = tag
+          self?.render()
+        }
+      case .current:
+        if self?.availableUpdate != nil {
+          self?.availableUpdate = nil
+          self?.render()
+        }
+      case .unknown:
+        break
       }
       self?.updateTask = nil
     }
@@ -147,7 +157,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
     button.image = quotaImage(
       status: highest.status,
       color: statusColor(highest.status),
-      updateAvailable: updateAvailable,
+      updateAvailable: availableUpdate != nil,
       percentages: stacked
         ? models.map { ("\($0.provider == .claude ? "CC" : "CX") \($0.title)", statusColor($0.status)) }
         : []
@@ -171,7 +181,7 @@ final class StatusItemController: NSObject, NSMenuDelegate {
       return model.error.map { "\(model.provider.title) unavailable: \($0.message)" }
         ?? "\(model.provider.title) loading"
     }
-    let suffix = updateAvailable ? ", update available" : ""
+    let suffix = availableUpdate.map { ", \($0) available" } ?? ""
     let label = "CuotaX " + labels.joined(separator: "; ") + suffix
     button.toolTip = label
     button.setAccessibilityLabel(label)
