@@ -1,0 +1,31 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "release-type": "simple",
+  "include-component-in-tag": false,
+  "initial-version": "0.1.0",
+  "changelog-type": "default",
+  "pull-request-title-pattern": "chore: release ${version}",
+  "pull-request-footer": "To override the version, add a `Release-As: x.y.z` footer to a commit message.",
+  "bump-minor-pre-major": true,
+  "packages": {
+    ".": {
+      "extra-files": [
+        {
+          "type": "xml",
+          "path": "macos/Resources/Info.plist",
+          "xpath": "//key[text()='CFBundleShortVersionString']/following-sibling::string[1]"
+        },
+        {
+          "type": "xml",
+          "path": "macos/Resources/Info.plist",
+          "xpath": "//key[text()='CFBundleVersion']/following-sibling::string[1]"
+        },
+        {
+          "type": "xml",
+          "path": "windows/CuotaX/CuotaX.csproj",
+          "xpath": "/*/PropertyGroup/Version"
+        }
+      ]
+    }
+  }
+}
