@@ -106,11 +106,21 @@ final class StatusItemController: NSObject, NSMenuDelegate {
   private func checkForUpdates() {
     guard updateTask == nil else { return }
     updateTask = Task { [weak self, updateChecker] in
-      let available = await updateChecker.availableUpdate()
+      let result = await updateChecker.check()
       guard !Task.isCancelled else { return }
-      if let available, available != self?.availableUpdate {
-        self?.availableUpdate = available
-        self?.render()
+      switch result {
+      case .update(let tag):
+        if self?.availableUpdate != tag {
+          self?.availableUpdate = tag
+          self?.render()
+        }
+      case .current:
+        if self?.availableUpdate != nil {
+          self?.availableUpdate = nil
+          self?.render()
+        }
+      case .unknown:
+        break
       }
       self?.updateTask = nil
     }

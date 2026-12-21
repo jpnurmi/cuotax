@@ -22,17 +22,19 @@ export function parseLatestReleaseTag(response) {
     }
 }
 
-export function hasUpdate(response) {
+export function parseComparison(response) {
     try {
         const comparison = JSON.parse(response);
-        return (
-            comparison.status === 'ahead' &&
-            Number.isInteger(comparison.ahead_by) &&
-            comparison.ahead_by > 0
-        );
+        if (typeof comparison.status !== 'string' || !Number.isInteger(comparison.ahead_by))
+            return null;
+        return comparison.status === 'ahead' && comparison.ahead_by > 0;
     } catch {
-        return false;
+        return null;
     }
+}
+
+export function hasUpdate(response) {
+    return parseComparison(response) === true;
 }
 
 export class UpdateChecker {
@@ -64,6 +66,10 @@ export class UpdateChecker {
         this._cancellable = new Gio.Cancellable();
         try {
             const release = await this._fetch(`${API_URL}/releases/latest`, this._cancellable);
+            if (release.status === Soup.Status.NOT_FOUND) {
+                this._onUpdate(null);
+                return;
+            }
             if (release.status !== Soup.Status.OK) return;
             const tag = parseLatestReleaseTag(release.body);
             if (!tag) return;
@@ -72,7 +78,9 @@ export class UpdateChecker {
                 this._cancellable,
             );
             if (comparison.status !== Soup.Status.OK) return;
-            if (hasUpdate(comparison.body)) this._onUpdate(tag);
+            const update = parseComparison(comparison.body);
+            if (update === null) return;
+            this._onUpdate(update ? tag : null);
         } catch {
             // Update checks are best-effort and should never disturb quota reporting.
         } finally {

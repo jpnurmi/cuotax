@@ -34,6 +34,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private Icon? _icon;
     private bool _started;
     private string? _availableUpdate;
+    private long _updateCheckGeneration;
     private bool _disposed;
 
     internal TrayApplicationContext(bool registerStartup)
@@ -284,14 +285,16 @@ internal sealed class TrayApplicationContext : ApplicationContext
 
     private async Task CheckForUpdatesAsync()
     {
+        var generation = ++_updateCheckGeneration;
         try
         {
-            var available = await _updateChecker.AvailableUpdateAsync(_cancellation.Token);
-            if (available is null || available == _availableUpdate)
+            var result = await _updateChecker.CheckAsync(_cancellation.Token);
+            if (generation != _updateCheckGeneration || !result.Confirmed
+                || result.Tag == _availableUpdate)
             {
                 return;
             }
-            _availableUpdate = available;
+            _availableUpdate = result.Tag;
             Render();
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)

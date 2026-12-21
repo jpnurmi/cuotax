@@ -1,10 +1,18 @@
 // SPDX-License-Identifier: MIT
 
+using System.Net;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
 namespace CuotaX;
+
+internal readonly record struct UpdateCheckResult(bool Confirmed, string? Tag)
+{
+    internal static UpdateCheckResult Unknown => new(false, null);
+    internal static UpdateCheckResult Current => new(true, null);
+    internal static UpdateCheckResult Available(string tag) => new(true, tag);
+}
 
 internal sealed class UpdateChecker : IDisposable
 {
@@ -22,18 +30,22 @@ internal sealed class UpdateChecker : IDisposable
             ?.Value;
     }
 
-    internal async Task<string?> AvailableUpdateAsync(CancellationToken cancellationToken = default)
+    internal async Task<UpdateCheckResult> CheckAsync(CancellationToken cancellationToken = default)
     {
         if (!IsCommit(_buildCommit))
         {
-            return null;
+            return UpdateCheckResult.Unknown;
         }
 
         using var releaseRequest = CreateRequest($"{ApiUrl}/releases/latest");
         using var releaseResponse = await _client.SendAsync(releaseRequest, cancellationToken);
+        if (releaseResponse.StatusCode == HttpStatusCode.NotFound)
+        {
+            return UpdateCheckResult.Current;
+        }
         if (!releaseResponse.IsSuccessStatusCode)
         {
-            return null;
+            return UpdateCheckResult.Unknown;
         }
 
         var tag = LatestReleaseTag(
@@ -41,7 +53,7 @@ internal sealed class UpdateChecker : IDisposable
         );
         if (tag is null)
         {
-            return null;
+            return UpdateCheckResult.Unknown;
         }
 
         using var compareRequest = CreateRequest(
@@ -50,12 +62,16 @@ internal sealed class UpdateChecker : IDisposable
         using var compareResponse = await _client.SendAsync(compareRequest, cancellationToken);
         if (!compareResponse.IsSuccessStatusCode)
         {
-            return null;
+            return UpdateCheckResult.Unknown;
         }
 
-        return HasUpdate(await compareResponse.Content.ReadAsStringAsync(cancellationToken))
-            ? tag
-            : null;
+        var update = ParseUpdate(await compareResponse.Content.ReadAsStringAsync(cancellationToken));
+        return update switch
+        {
+            true => UpdateCheckResult.Available(tag),
+            false => UpdateCheckResult.Current,
+            null => UpdateCheckResult.Unknown,
+        };
     }
 
     internal static string? LatestReleaseTag(string json)
@@ -71,18 +87,24 @@ internal sealed class UpdateChecker : IDisposable
         }
     }
 
-    internal static bool HasUpdate(string json)
+    internal static bool? ParseUpdate(string json)
     {
         try
         {
             var comparison = JsonSerializer.Deserialize<Comparison>(json);
-            return comparison is { Status: "ahead", AheadBy: > 0 };
+            if (comparison is not { Status: not null, AheadBy: not null })
+            {
+                return null;
+            }
+            return comparison.Status == "ahead" && comparison.AheadBy.GetValueOrDefault() > 0;
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
+
+    internal static bool HasUpdate(string json) => ParseUpdate(json) == true;
 
     public void Dispose() => _client.Dispose();
 
@@ -102,6 +124,6 @@ internal sealed class UpdateChecker : IDisposable
 
     private sealed record Comparison(
         [property: JsonPropertyName("status")] string? Status,
-        [property: JsonPropertyName("ahead_by")] int AheadBy
+        [property: JsonPropertyName("ahead_by")] int? AheadBy
     );
 }

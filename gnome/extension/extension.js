@@ -66,8 +66,8 @@ const QuotaIcon = GObject.registerClass(
             this.queue_repaint();
         }
 
-        setUpdateAvailable() {
-            this._updateAvailable = true;
+        setUpdateAvailable(updateAvailable) {
+            this._updateAvailable = updateAvailable;
             this.queue_repaint();
         }
 
@@ -165,7 +165,7 @@ const CuotaXIndicator = GObject.registerClass(
         setAvailableUpdate(tag) {
             if (this._availableUpdate === tag) return;
             this._availableUpdate = tag;
-            this._icon.setUpdateAvailable();
+            this._icon.setUpdateAvailable(Boolean(tag));
             this.render();
         }
 
