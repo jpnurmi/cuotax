@@ -28,7 +28,8 @@ struct UpdateChecker: Sendable {
         let compareRequest = Self.request(
           path: "/compare/\(buildCommit)...\(Self.pathSegment(tag))")
       else { return nil }
-      return Self.hasUpdate(in: try await load(compareRequest)) ? tag : nil
+      let comparison = try await load(compareRequest)
+      return try Self.hasUpdate(in: comparison) ? tag : nil
     } catch {
       return nil
     }
