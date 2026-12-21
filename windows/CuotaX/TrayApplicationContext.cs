@@ -33,7 +33,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
     private BackendException? _startupError;
     private Icon? _icon;
     private bool _started;
-    private bool _updateAvailable;
+    private string? _availableUpdate;
     private bool _disposed;
 
     internal TrayApplicationContext(bool registerStartup)
@@ -286,15 +286,13 @@ internal sealed class TrayApplicationContext : ApplicationContext
     {
         try
         {
-            if (await _updateChecker.IsUpdateAvailableAsync(_cancellation.Token))
+            var available = await _updateChecker.AvailableUpdateAsync(_cancellation.Token);
+            if (available is null || available == _availableUpdate)
             {
-                if (_updateAvailable)
-                {
-                    return;
-                }
-                _updateAvailable = true;
-                Render();
+                return;
             }
+            _availableUpdate = available;
+            Render();
         }
         catch (OperationCanceledException) when (_cancellation.IsCancellationRequested)
         {
@@ -317,7 +315,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                     ? TrayIconRenderer.Error()
                     : TrayIconRenderer.LoadingState();
         }).ToArray();
-        var icon = TrayIconRenderer.Create(visuals, _updateAvailable);
+        var icon = TrayIconRenderer.Create(visuals, _availableUpdate is not null);
         var previous = _icon;
         _icon = icon;
         _notifyIcon.Icon = icon;
@@ -347,7 +345,7 @@ internal sealed class TrayApplicationContext : ApplicationContext
                 : $"{provider} loading";
         });
         return Shorten("CuotaX\n" + string.Join('\n', labels)
-            + (_updateAvailable ? "\nUpdate available" : string.Empty));
+            + (_availableUpdate is { } update ? $"\n{update} available" : string.Empty));
     }
 
     private void RenderMenu()

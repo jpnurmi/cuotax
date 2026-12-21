@@ -5,7 +5,7 @@ import Foundation
 struct UpdateChecker: Sendable {
   typealias Loader = @Sendable (URLRequest) async throws -> Data
 
-  private static let apiURL = "https://api.github.com/repos/jpnurmi/cuotax/compare"
+  private static let apiURL = "https://api.github.com/repos/jpnurmi/cuotax"
   private let buildCommit: String?
   private let load: Loader
 
@@ -17,24 +17,46 @@ struct UpdateChecker: Sendable {
     self.load = load
   }
 
-  func isUpdateAvailable() async -> Bool {
+  func availableUpdate() async -> String? {
     guard let buildCommit, Self.isCommit(buildCommit),
-      let url = URL(string: "\(Self.apiURL)/\(buildCommit)...main")
-    else { return false }
+      let releaseRequest = Self.request(path: "/releases/latest")
+    else { return nil }
 
+    do {
+      let release = try await load(releaseRequest)
+      guard let tag = Self.latestReleaseTag(in: release),
+        let compareRequest = Self.request(
+          path: "/compare/\(buildCommit)...\(Self.pathSegment(tag))")
+      else { return nil }
+      return Self.hasUpdate(in: try await load(compareRequest)) ? tag : nil
+    } catch {
+      return nil
+    }
+  }
+
+  static func latestReleaseTag(in data: Data) -> String? {
+    guard let release = try? JSONDecoder().decode(Release.self, from: data),
+      !release.tagName.isEmpty
+    else { return nil }
+    return release.tagName
+  }
+
+  static func hasUpdate(in data: Data) throws -> Bool {
+    let comparison = try JSONDecoder().decode(Comparison.self, from: data)
+    return comparison.status == "ahead" && comparison.aheadBy > 0
+  }
+
+  private static func request(path: String) -> URLRequest? {
+    guard let url = URL(string: "\(apiURL)\(path)") else { return nil }
     var request = URLRequest(url: url)
     request.timeoutInterval = 15
     request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
     request.setValue("CuotaX", forHTTPHeaderField: "User-Agent")
-    do {
-      return try Self.hasUpdate(in: await load(request))
-    } catch {
-      return false
-    }
+    return request
   }
 
-  static func hasUpdate(in data: Data) throws -> Bool {
-    try JSONDecoder().decode(Comparison.self, from: data).aheadBy > 0
+  private static func pathSegment(_ value: String) -> String {
+    value.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? value
   }
 
   private static func isCommit(_ value: String) -> Bool {
@@ -49,10 +71,20 @@ struct UpdateChecker: Sendable {
   }
 }
 
+private struct Release: Decodable {
+  let tagName: String
+
+  enum CodingKeys: String, CodingKey {
+    case tagName = "tag_name"
+  }
+}
+
 private struct Comparison: Decodable {
+  let status: String
   let aheadBy: Int
 
   enum CodingKeys: String, CodingKey {
+    case status
     case aheadBy = "ahead_by"
   }
 }

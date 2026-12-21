@@ -332,10 +332,14 @@ static Task TestStackedTrayTextSize()
 
 static Task TestUpdateComparison()
 {
-    True(UpdateChecker.HasUpdate("{\"ahead_by\":2}"));
-    True(!UpdateChecker.HasUpdate("{\"ahead_by\":0}"));
-    True(!UpdateChecker.HasUpdate("{\"ahead_by\":\"2\"}"));
+    True(UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":2}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"behind\",\"ahead_by\":2}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":0}"));
+    True(!UpdateChecker.HasUpdate("{\"status\":\"ahead\",\"ahead_by\":\"2\"}"));
     True(!UpdateChecker.HasUpdate("not json"));
+    Equal("v0.1.0", UpdateChecker.LatestReleaseTag("{\"tag_name\":\"v0.1.0\"}"));
+    Equal<string?>(null, UpdateChecker.LatestReleaseTag("{\"tag_name\":\"\"}"));
+    Equal<string?>(null, UpdateChecker.LatestReleaseTag("not json"));
     return Task.CompletedTask;
 }
 

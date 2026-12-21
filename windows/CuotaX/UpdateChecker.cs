@@ -8,7 +8,7 @@ namespace CuotaX;
 
 internal sealed class UpdateChecker : IDisposable
 {
-    private const string ApiUrl = "https://api.github.com/repos/jpnurmi/cuotax/compare";
+    private const string ApiUrl = "https://api.github.com/repos/jpnurmi/cuotax";
 
     private readonly HttpClient _client;
     private readonly string? _buildCommit;
@@ -22,33 +22,61 @@ internal sealed class UpdateChecker : IDisposable
             ?.Value;
     }
 
-    internal async Task<bool> IsUpdateAvailableAsync(CancellationToken cancellationToken = default)
+    internal async Task<string?> AvailableUpdateAsync(CancellationToken cancellationToken = default)
     {
         if (!IsCommit(_buildCommit))
         {
-            return false;
+            return null;
         }
 
-        using var request = new HttpRequestMessage(
-            HttpMethod.Get,
-            $"{ApiUrl}/{_buildCommit}...main"
-        );
-        request.Headers.Add("Accept", "application/vnd.github+json");
-        request.Headers.Add("User-Agent", "CuotaX");
-        using var response = await _client.SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        using var releaseRequest = CreateRequest($"{ApiUrl}/releases/latest");
+        using var releaseResponse = await _client.SendAsync(releaseRequest, cancellationToken);
+        if (!releaseResponse.IsSuccessStatusCode)
         {
-            return false;
+            return null;
         }
 
-        return HasUpdate(await response.Content.ReadAsStringAsync(cancellationToken));
+        var tag = LatestReleaseTag(
+            await releaseResponse.Content.ReadAsStringAsync(cancellationToken)
+        );
+        if (tag is null)
+        {
+            return null;
+        }
+
+        using var compareRequest = CreateRequest(
+            $"{ApiUrl}/compare/{_buildCommit}...{Uri.EscapeDataString(tag)}"
+        );
+        using var compareResponse = await _client.SendAsync(compareRequest, cancellationToken);
+        if (!compareResponse.IsSuccessStatusCode)
+        {
+            return null;
+        }
+
+        return HasUpdate(await compareResponse.Content.ReadAsStringAsync(cancellationToken))
+            ? tag
+            : null;
+    }
+
+    internal static string? LatestReleaseTag(string json)
+    {
+        try
+        {
+            var tag = JsonSerializer.Deserialize<Release>(json)?.TagName;
+            return string.IsNullOrEmpty(tag) ? null : tag;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     internal static bool HasUpdate(string json)
     {
         try
         {
-            return JsonSerializer.Deserialize<Comparison>(json)?.AheadBy > 0;
+            var comparison = JsonSerializer.Deserialize<Comparison>(json);
+            return comparison is { Status: "ahead", AheadBy: > 0 };
         }
         catch (JsonException)
         {
@@ -58,9 +86,22 @@ internal sealed class UpdateChecker : IDisposable
 
     public void Dispose() => _client.Dispose();
 
+    private static HttpRequestMessage CreateRequest(string url)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Add("Accept", "application/vnd.github+json");
+        request.Headers.Add("User-Agent", "CuotaX");
+        return request;
+    }
+
     private static bool IsCommit(string? value) =>
         value is { Length: 40 }
         && value.All(character => character is >= '0' and <= '9' or >= 'a' and <= 'f');
 
-    private sealed record Comparison([property: JsonPropertyName("ahead_by")] int AheadBy);
+    private sealed record Release([property: JsonPropertyName("tag_name")] string? TagName);
+
+    private sealed record Comparison(
+        [property: JsonPropertyName("status")] string? Status,
+        [property: JsonPropertyName("ahead_by")] int AheadBy
+    );
 }
