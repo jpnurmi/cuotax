@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CuotaX</RootNamespace>
     <AssemblyName>CuotaX</AssemblyName>
+    <Version>0.1.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
