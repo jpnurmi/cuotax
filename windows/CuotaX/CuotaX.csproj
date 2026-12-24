@@ -7,11 +7,11 @@
     <Nullable>enable</Nullable>
     <RootNamespace>CuotaX</RootNamespace>
     <AssemblyName>CuotaX</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="CuotaX.Windows.Tests" />
-    <AssemblyMetadata Include="BuildCommit" Value="$(SourceRevisionId)" Condition="'$(SourceRevisionId)' != ''" />
+    <InternalsVisibleTo Include="CuotaX.Windows.Tests"/>
+    <AssemblyMetadata Include="BuildCommit" Value="$(SourceRevisionId)" Condition="'$(SourceRevisionId)' != ''"/>
   </ItemGroup>
 </Project>

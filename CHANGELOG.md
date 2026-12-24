@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.2.0](https://github.com/jpnurmi/cuotax/compare/v0.1.0...v0.2.0) (2026-12-24)
+
+
+### Features
+
+* **update-check:** follow latest release tag ([#40](https://github.com/jpnurmi/cuotax/issues/40)) ([70ab562](https://github.com/jpnurmi/cuotax/commit/70ab562068c83783a19c768b82cfcc69dae07add))
+
 ## 0.1.0 (2026-12-21)
 
 
